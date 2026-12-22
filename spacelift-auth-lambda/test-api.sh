@@ -13,7 +13,7 @@ curl -v -X POST "$API_URL" \
   -H "Content-Type: application/json" \
   -H "x-spacelift-key-id: test-key-id" \
   -H "x-spacelift-key-secret: test-key-secret" \
-  -H "x-spacelift-endpoint: https://test.app.spacelift.io" \
+  -d '{"operation": "stacks"}' \
   2>&1
 
 echo ""
@@ -27,5 +27,5 @@ echo "📋 Testing OPTIONS request (CORS preflight)..."
 curl -v -X OPTIONS "$API_URL" \
   -H "Origin: https://app.getcortexapp.com" \
   -H "Access-Control-Request-Method: POST" \
-  -H "Access-Control-Request-Headers: Content-Type,x-spacelift-key-id,x-spacelift-key-secret,x-spacelift-endpoint" \
+  -H "Access-Control-Request-Headers: Content-Type,x-spacelift-key-id,x-spacelift-key-secret" \
   2>&1

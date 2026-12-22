@@ -12,7 +12,15 @@ This Terraform configuration deploys the Spacelift plugin to Cortex using the RE
 
 This module *will* create an API gateway and lambda function in your AWS account.
 This function *must* be publicly accessible.
-The function of the lambda is to generate a JWT token for Spacelift API authentication.
+The lambda calls the Spacelift API for the plugin. It can list stacks with their metrics and trigger runs, nothing else.
+
+## Permissions
+
+- Create a separate Spacelift API key for this plugin and give it only the access it needs. Everyone who can open the
+  plugin sees the stacks this key can read.
+- `Trigger Run` works on every stack where the key can trigger runs. Use a read-only key if you don't want runs
+  triggered from Cortex.
+- `minimum_role_required` sets the lowest Cortex role that can open the plugin. The default is `VIEWER`.
 
 ## Usage
 
@@ -32,7 +40,7 @@ proxies, so this step cannot be automated via Terraform.
 5. Apply the tf code to create the plugin.
   - ```terraform
      module "cortex_spacelift_plugin" {
-       source = "github.com/spacelift-io/cortex-plugin?ref=v1.0.0"
+       source = "github.com/spacelift-io/cortex-plugin?ref=v1.1.0"
 
        cortex_api_token     = "{your_cortex_api_token}"
        spacelift_endpoint   = "https://{youraccount}.app.spacelift.io"
@@ -52,20 +60,12 @@ proxies, so this step cannot be automated via Terraform.
      }
      ```
 6. You will get an output similar to below. This is the configuration you need to use in the proxy you created in step 2.
-   The output will contain two URL prefixes:
-   - One for the API Gateway endpoint created by the terraform module
-   - One for your Spacelift endpoint
-
-   Each URL prefix contains the headers that need to be added to requests to those URLs. You can also see an example of the proxy configuration in the screenshot further down the page.
+   The output contains the URL prefix of the API Gateway endpoint created by the terraform module, with the headers that need to be added to requests to it. You can also see an example of the proxy configuration in the screenshot further down the page. The screenshot is from v1.0.0: skip the Spacelift URL prefix and the `x-spacelift-endpoint` header.
    Example output:
   - ```terraform
         {
            "https://h3kmnjudj4.execute-api.us-east-1.amazonaws.com/prod/auth" = {
              urlHeaders = [
-               {
-                 name  = "x-spacelift-endpoint"
-                 value = "https://apollorion.app.spacelift.io"
-               },
                {
                  name  = "x-spacelift-key-id"
                  value = "{{ secrets.spacelift_key_id }}"
@@ -75,20 +75,17 @@ proxies, so this step cannot be automated via Terraform.
                  value = "{{ secrets.spacelift_key_secret }}"
                }
              ]
-           },
-           "https://apollorion.app.spacelift.io" = {
-             urlHeaders = [
-               {
-                 name  = "x-from-cortex"
-                 value = "true"
-               }
-             ]
            }
         }
         ```
 
-7. Go back to the proxy in cortex (`Plugins` -> `Proxies`), and edit it. Use the above outputs to create URL Prefixs in the proxies config. You can also delete the initial url prefix you created in step 2.
+7. Go back to the proxy in cortex (`Plugins` -> `Proxies`), and edit it. Use the above output to create a URL Prefix in the proxy config. You can also delete the initial url prefix you created in step 2.
   ![proxy.png](proxy.png)
 8. Save the proxy.
 
 **You are done! You can now use the Spacelift plugin in Cortex**
+
+## Upgrading from v1.0.0
+
+The proxy no longer needs the URL prefix of your Spacelift endpoint or the `x-spacelift-endpoint` header. Both can be
+removed after the upgrade. Reload any Cortex tab that has the plugin open.

@@ -35,6 +35,11 @@ variable "api_name" {
   default     = "spacelift-auth-api"
 }
 
+variable "spacelift_endpoint" {
+  description = "Spacelift endpoint URL (e.g., https://yourorg.app.spacelift.io)"
+  type        = string
+}
+
 # Create deployment package
 data "archive_file" "lambda_zip" {
   type        = "zip"
@@ -78,7 +83,8 @@ resource "aws_lambda_function" "spacelift_auth" {
 
   environment {
     variables = {
-      LOG_LEVEL = "INFO"
+      LOG_LEVEL          = "INFO"
+      SPACELIFT_ENDPOINT = var.spacelift_endpoint
     }
   }
 
@@ -98,7 +104,7 @@ resource "aws_cloudwatch_log_group" "lambda_logs" {
 # API Gateway REST API
 resource "aws_api_gateway_rest_api" "spacelift_auth_api" {
   name        = var.api_name
-  description = "API for Spacelift authentication token generation"
+  description = "API for the Spacelift Cortex plugin"
 
   endpoint_configuration {
     types = ["REGIONAL"]
@@ -128,7 +134,6 @@ resource "aws_api_gateway_method" "auth_post" {
   request_parameters = {
     "method.request.header.x-spacelift-key-id"     = true
     "method.request.header.x-spacelift-key-secret" = true
-    "method.request.header.x-spacelift-endpoint"   = true
   }
 }
 
@@ -200,7 +205,7 @@ resource "aws_api_gateway_integration_response" "auth_options_integration_respon
 
   response_parameters = {
     "method.response.header.Access-Control-Allow-Origin"  = "'https://spacelift.io'"
-    "method.response.header.Access-Control-Allow-Headers" = "'Content-Type,x-spacelift-key-id,x-spacelift-key-secret,x-spacelift-endpoint'"
+    "method.response.header.Access-Control-Allow-Headers" = "'Content-Type,x-spacelift-key-id,x-spacelift-key-secret'"
     "method.response.header.Access-Control-Allow-Methods" = "'GET,POST,OPTIONS'"
   }
 

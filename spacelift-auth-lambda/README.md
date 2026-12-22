@@ -1,17 +1,17 @@
 # Spacelift Auth Lambda
 
-A simple AWS Lambda function that generates JWT tokens for Spacelift GraphQL API authentication. This eliminates the need for complex AWS Signature V4 authentication in Cortex proxies.
+A simple AWS Lambda function that calls the Spacelift GraphQL API for the Cortex plugin.
 
 ## Architecture
 
 ```
-Cortex Plugin -> Cortex Proxy -> API Gateway -> Lambda -> JWT Token
+Cortex Plugin -> Cortex Proxy -> API Gateway -> Lambda -> Spacelift API
 ```
 
 The Lambda function:
 1. Receives Spacelift credentials via headers
-2. Generates a JWT token for Spacelift API authentication  
-3. Returns the token that can be used directly with Spacelift GraphQL API
+2. Runs the requested operation against the Spacelift GraphQL API
+3. Returns the result
 
 ## Files Structure
 
@@ -20,6 +20,8 @@ spacelift-auth-lambda/
 ├── src/
 │   ├── lambda_function.py    # Main Lambda function
 │   └── requirements.txt      # Python dependencies (none needed)
+├── test/
+│   └── test_lambda_function.py
 ├── terraform/
 │   └── main.tf              # Complete infrastructure setup
 ├── deploy.sh                # Deployment script
@@ -42,6 +44,8 @@ spacelift-auth-lambda/
 
 ### Manual Deploy
 
+Terraform asks for `spacelift_endpoint`, the URL of your Spacelift account.
+
 ```bash
 cd terraform
 terraform init
@@ -60,26 +64,58 @@ https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com/prod/auth
 
 ### Request Format
 
+The `operation` in the body is one of:
+
+- `stacks`: lists all stacks with their metrics
+- `triggerRun`: triggers a run on the stack given in `stackId`
+
 ```bash
 curl -X POST https://your-api-gateway-url.amazonaws.com/prod/auth \
   -H "x-spacelift-key-id: your-api-key-id" \
   -H "x-spacelift-key-secret: your-api-key-secret" \
-  -H "x-spacelift-endpoint: https://your-account.app.spacelift.io"
+  -d '{"operation": "triggerRun", "stackId": "your-stack-id"}'
 ```
 
 ### Response Format
 
+`stacks`:
+
 ```json
 {
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "endpoint": "https://your-account.app.spacelift.io", 
-  "expiresIn": "1h"
+  "endpoint": "https://your-account.app.spacelift.io",
+  "stacks": [
+    {
+      "id": "your-stack-id",
+      "name": "Your stack",
+      "state": "FINISHED",
+      "autodeploy": false,
+      "administrative": false,
+      "repository": "your-repository",
+      "branch": "main",
+      "space": "root",
+      "labels": [],
+      "metrics": {
+        "totalRuns": 2,
+        "successfulRuns": 1,
+        "failedRuns": 1,
+        "lastRunState": "FINISHED",
+        "lastTriggeredBy": "someone",
+        "resourceCount": 3
+      }
+    }
+  ]
+}
+```
+
+`triggerRun`:
+
+```json
+{
+  "runId": "01JABCDEFGHJKMNPQRSTVWXYZ0"
 }
 ```
 
 ## Cortex Integration
-
-### 1. Configure Cortex Proxy
 
 Set up a Cortex proxy with the following configuration:
 
@@ -88,43 +124,15 @@ proxy:
   url_pattern: "https://your-api-gateway-id.execute-api.us-east-1.amazonaws.com/prod/auth"
   headers:
     x-spacelift-key-id: "YOUR_SPACELIFT_API_KEY_ID"
-    x-spacelift-key-secret: "YOUR_SPACELIFT_API_KEY_SECRET"  
-    x-spacelift-endpoint: "https://YOUR-ACCOUNT.app.spacelift.io"
-```
-
-### 2. Update Plugin Code
-
-```typescript
-// Get token from Lambda
-const response = await CortexApi.proxyFetch('https://your-api-gateway-url.amazonaws.com/prod/auth', {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json'
-  }
-});
-
-const authData = await response.json();
-const { token, endpoint } = authData;
-
-// Use token for Spacelift GraphQL calls  
-const spaceliftResponse = await fetch(`${endpoint}/graphql`, {
-  method: 'POST',
-  headers: {
-    'Authorization': `Bearer ${token}`,
-    'Content-Type': 'application/json'
-  },
-  body: JSON.stringify({
-    query: '{ stacks { id name } }'
-  })
-});
+    x-spacelift-key-secret: "YOUR_SPACELIFT_API_KEY_SECRET"
 ```
 
 ## Security
 
 - **No credentials stored**: Lambda function is stateless and doesn't store credentials
-- **Short-lived tokens**: JWT tokens expire after 1 hour
+- **Fixed operations**: The function only runs the operations listed above
 - **CORS enabled**: Supports browser-based requests from Cortex
-- **CloudWatch logging**: All requests are logged for monitoring
+- **CloudWatch logging**: Errors are logged for monitoring
 
 ## Cost
 
@@ -149,7 +157,7 @@ terraform destroy
 
 1. **Permission Errors**: Ensure AWS credentials have Lambda, API Gateway, and IAM permissions
 2. **CORS Issues**: The Lambda includes CORS headers, but ensure your browser allows the requests
-3. **Token Errors**: Check that Spacelift credentials are correct and have appropriate permissions
+3. **Authentication Errors**: Check that Spacelift credentials are correct and have appropriate permissions
 
 ### Logs
 
@@ -160,10 +168,15 @@ aws logs tail /aws/lambda/spacelift-auth-lambda --follow
 
 ### Testing
 
+Run the unit tests (needs `urllib3`):
+```bash
+python3 -m unittest discover test
+```
+
 Test the Lambda directly:
 ```bash
 aws lambda invoke \
   --function-name spacelift-auth-lambda \
-  --payload '{"headers":{"x-spacelift-key-id":"test","x-spacelift-key-secret":"test","x-spacelift-endpoint":"https://test.app.spacelift.io"}}' \
+  --payload '{"headers":{"x-spacelift-key-id":"test","x-spacelift-key-secret":"test"},"body":"{\"operation\":\"stacks\"}"}' \
   response.json
 ```

@@ -23,6 +23,7 @@ export interface SpaceStack {
     reconcile: boolean;
     schedule: string[];
   };
+  metrics: StackMetrics;
 }
 
 export interface SpaceRun {
@@ -51,8 +52,6 @@ export interface StackMetrics {
   successfulRuns: number;
   failedRuns: number;
   lastRunState: string;
-  lastRunTime?: string;
   lastTriggeredBy?: string;
-  driftDetected: boolean;
   resourceCount: number;
 }

@@ -2,190 +2,36 @@ import React, {useEffect, useState} from 'react';
 import {Badge, Button, Card} from '@cortexapps/react-plugin-ui';
 import {CortexApi} from '@cortexapps/plugin-core';
 import {SpaceliftService} from '../services/spaceliftService';
-import {SpaceStack, StackMetrics} from '../types/spacelift';
+import {SpaceStack} from '../types/spacelift';
 import SpacelifeLogo from '../assets/spacelift-logo.svg';
 import './SpaceliftPlugin.css';
 
-import SPACELIFT_AUTH_LAMBDA_URL from './TF_build_consts';
-
-interface SpaceliftPluginConfig {
-  spaceliftEndpoint: string;
-  apiToken: string;
-}
-
 export const SpaceliftPlugin: React.FC = () => {
-  const [config, setConfig] = useState<SpaceliftPluginConfig | null>(null);
+  const [endpoint, setEndpoint] = useState('');
   const [stacks, setStacks] = useState<SpaceStack[]>([]);
-  const [stackMetrics, setStackMetrics] = useState<Record<string, StackMetrics>>({});
-  const [loading, setLoading] = useState(false);
-  const [initializing, setInitializing] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [spaceliftService] = useState(new SpaceliftService());
 
-  // Initialize plugin and fetch context
+  // Initialize plugin and fetch all stacks
   useEffect(() => {
     const initPlugin = async () => {
       try {
-        console.log('Initializing Cortex API...');
         CortexApi.pluginInit();
 
-        const response = await CortexApi.proxyFetch(SPACELIFT_AUTH_LAMBDA_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({})
-        });
-
-        if (!response.ok) {
-          let errorDetails = '';
-          try {
-            errorDetails = await response.text();
-          } catch (e) {
-            console.log('Could not read error response');
-          }
-          throw new Error(`Lambda auth failed: ${response.status} ${response.statusText}. Details: ${errorDetails}`);
-        }
-
-        const authData = await response.json();
-
-        // Store the token and endpoint for direct Spacelift API calls
-        setConfig({
-          spaceliftEndpoint: authData.endpoint,
-          apiToken: authData.token,
-        });
+        const {endpoint, stacks} = await spaceliftService.getAllStacksWithMetrics();
+        setEndpoint(endpoint);
+        setStacks(stacks);
       } catch (err) {
         console.error('Plugin initialization error:', err);
         setError(`Failed to initialize plugin: ${err}`);
-      } finally {
-        setInitializing(false);
-      }
-    };
-
-    initPlugin().then(() => {
-    }).catch(err => {
-      console.error(err);
-    });
-  }, []);
-
-  // Fetch all stacks when config is available
-  useEffect(() => {
-    if (!config) return;
-
-    const fetchAllStacks = async () => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        // Initialize the service with config
-        spaceliftService.initialize(config);
-
-        // Fetch all stacks with metrics in one optimized call
-        const {stacks: stacksData, metrics: metricsMap} = await spaceliftService.getAllStacksWithMetrics();
-        setStacks(stacksData);
-        setStackMetrics(metricsMap);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch stacks data');
       } finally {
         setLoading(false);
       }
     };
 
-    fetchAllStacks().then(() => {
-    }).catch(err => {
-      console.error(err);
-    });
-  }, [config]);
-
-  // Initial loading state - show this first before any errors
-  if (initializing) {
-    return (
-      <div style={{
-        padding: '32px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '16px'
-      }}>
-        <img
-          src={SpacelifeLogo}
-          alt="Spacelift Logo"
-          width="120"
-          height="32"
-          style={{opacity: 0.8}}
-        />
-        <div>Loading Spacelift plugin...</div>
-      </div>
-    );
-  }
-
-  // Error states (only show after initialization is complete)
-  if (error) {
-    return (
-      <div style={{
-        padding: '32px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '16px'
-      }}>
-        <img
-          src={SpacelifeLogo}
-          alt="Spacelift Logo"
-          width="120"
-          height="32"
-          style={{opacity: 0.8}}
-        />
-        <div style={{color: '#dc3545'}}>Error: {error}</div>
-      </div>
-    );
-  }
-
-  if (!config) {
-    return (
-      <div style={{
-        padding: '32px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '16px'
-      }}>
-        <img
-          src={SpacelifeLogo}
-          alt="Spacelift Logo"
-          width="120"
-          height="32"
-          style={{opacity: 0.8}}
-        />
-        <div style={{color: '#dc3545'}}>
-          Plugin configuration is required. Please configure your Spacelift API credentials.
-        </div>
-      </div>
-    );
-  }
-
-  if (!config.spaceliftEndpoint) {
-    return (
-      <div style={{
-        padding: '32px',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '16px'
-      }}>
-        <img
-          src={SpacelifeLogo}
-          alt="Spacelift Logo"
-          width="120"
-          height="32"
-          style={{opacity: 0.8}}
-        />
-        <div style={{color: '#dc3545'}}>
-          Missing required configuration: spaceliftEndpoint is required.
-        </div>
-      </div>
-    );
-  }
+    initPlugin();
+  }, []);
 
   // Loading stacks state
   if (loading) {
@@ -205,6 +51,28 @@ export const SpaceliftPlugin: React.FC = () => {
           style={{opacity: 0.8}}
         />
         <div>Loading Spacelift stacks...</div>
+      </div>
+    );
+  }
+
+  // Error state
+  if (error) {
+    return (
+      <div style={{
+        padding: '32px',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: '16px'
+      }}>
+        <img
+          src={SpacelifeLogo}
+          alt="Spacelift Logo"
+          width="120"
+          height="32"
+          style={{opacity: 0.8}}
+        />
+        <div style={{color: '#dc3545'}}>Error: {error}</div>
       </div>
     );
   }
@@ -258,16 +126,15 @@ export const SpaceliftPlugin: React.FC = () => {
   // Calculate summary metrics
   const totalStacks = stacks.length;
   const healthyStacks = stacks.filter(stack => {
-    const metrics = stackMetrics[stack.id];
     // Consider a stack healthy based on its last run state
     // FINISHED = successful completion
     // QUEUED, PREPARING, PLANNING, APPLYING = in progress states
     const healthyRunStates = ['FINISHED', 'QUEUED', 'PREPARING', 'PLANNING', 'APPLYING'];
-    return metrics?.lastRunState && healthyRunStates.includes(metrics.lastRunState);
+    return healthyRunStates.includes(stack.metrics.lastRunState);
   }).length;
   const overallHealthPercent = totalStacks > 0 ? Math.round((healthyStacks / totalStacks) * 100) : 0;
-  const totalResources = Object.values(stackMetrics).reduce((sum, m) => sum + m.resourceCount, 0);
-  const totalRuns = Object.values(stackMetrics).reduce((sum, m) => sum + m.totalRuns, 0);
+  const totalResources = stacks.reduce((sum, stack) => sum + stack.metrics.resourceCount, 0);
+  const totalRuns = stacks.reduce((sum, stack) => sum + stack.metrics.totalRuns, 0);
 
   return (
     <div className="spacelift-plugin">
@@ -313,8 +180,7 @@ export const SpaceliftPlugin: React.FC = () => {
         }}
       >
         {stacks.map((stack) => {
-          const metrics = stackMetrics[stack.id];
-          if (!metrics) return null;
+          const {metrics} = stack;
 
           return (
             <Card key={stack.id}>
@@ -416,7 +282,7 @@ export const SpaceliftPlugin: React.FC = () => {
                 {/* Stack Actions */}
                 <div className="stack-actions">
                   <Button
-                    onClick={() => window.open(`${config.spaceliftEndpoint}/stack/${stack.id}`, '_blank')}
+                    onClick={() => window.open(`${endpoint}/stack/${stack.id}`, '_blank')}
                   >
                     View Stack
                   </Button>
@@ -426,7 +292,7 @@ export const SpaceliftPlugin: React.FC = () => {
                         const runId = await spaceliftService.triggerRun(stack.id);
                         if (runId) {
                           // Redirect to the triggered run in Spacelift
-                          window.open(`${config.spaceliftEndpoint}/stack/${stack.id}/run/${runId}`, '_blank');
+                          window.open(`${endpoint}/stack/${stack.id}/run/${runId}`, '_blank');
                         } else {
                           alert(`Run triggered for ${stack.name} but no run ID returned`);
                         }

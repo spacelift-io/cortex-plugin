@@ -33,6 +33,8 @@ module "spacelift_auth_lambda" {
   aws_region    = var.aws_region
   function_name = "${var.plugin_tag}_spacelift_cortex_auth"
   api_name      = "${var.plugin_tag}_spacelift_cortex_auth"
+
+  spacelift_endpoint = var.spacelift_endpoint
 }
 
 resource "local_file" "tf_build_consts" {
@@ -100,24 +102,12 @@ locals {
     "${module.spacelift_auth_lambda.api_gateway_invoke_url}" = {
       urlHeaders = [
         {
-          name  = "x-spacelift-endpoint"
-          value = var.spacelift_endpoint
-        },
-        {
           name  = "x-spacelift-key-id"
           value = "{{ secrets.${local.key_id_tag} }}"
         },
         {
           name  = "x-spacelift-key-secret"
           value = "{{ secrets.${local.key_secret_tag} }}"
-        }
-      ]
-    },
-    "${var.spacelift_endpoint}" = {
-      urlHeaders = [
-        {
-          name  = "x-from-cortex"
-          value = "true"
         }
       ]
     }
