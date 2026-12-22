@@ -43,7 +43,7 @@ proxies, so this step cannot be automated via Terraform.
 5. Apply the tf code to create the plugin.
   - ```terraform
      module "cortex_spacelift_plugin" {
-       source = "github.com/spacelift-io/cortex-plugin?ref=v1.1.0"
+       source = "github.com/spacelift-io/cortex-plugin?ref=v1.1.1"
 
        cortex_api_token     = "{your_cortex_api_token}"
        spacelift_endpoint   = "https://{youraccount}.app.spacelift.io"
