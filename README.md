@@ -1,5 +1,8 @@
 # Spacelift Cortex Plugin Terraform Configuration
 
+> [!WARNING]
+> This repository has been archived and is no longer maintained.
+
 This Terraform configuration deploys the Spacelift plugin to Cortex using the REST API provider.
 
 ## Prerequisites
